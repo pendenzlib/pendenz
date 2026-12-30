@@ -22,13 +22,19 @@ What cannot be answered from the table afterwards:
 - whether a `SUCCEEDED` task ran or was completed by hand, and by whom;
 - who holds a task that is `ON_HOLD`, when its reason does not say so.
 
-An application without a listener has no record at all. One with a
-listener loses the event when the process ends between the commit and the
-call.
+A listener does not hear the event when the process ends between the
+commit and the call. An application can keep a record of its own in the
+transaction of the operation, in two ways:
 
-A trigger of the application does not close the gap. It sees the old and
-the new row, and the actor is in neither. The generated functions
-`_restart`, `_complete`, `_hold` and `_cancel` take no actor.
+- with a `ConnectionProvider` that joins the transaction of the caller, as
+  `SpringConnectionProvider` does, it writes the record beside the call;
+- with a `ConnectionProvider` that runs `set_config` before the block it is
+  given, a trigger on the task table reads the actor from the setting.
+
+Both have to be in place before the operation. Without them, and without a
+listener, there is no record. The row alone does not tell a trigger the
+actor, and the generated functions `_restart`, `_complete`, `_hold` and
+`_cancel` take none.
 
 ### Measured before the decision
 
@@ -51,6 +57,18 @@ Behaviour, each step run once:
 | `restart` by the library as it is, on a row whose columns name a cancel by `ada` | the row is `PENDING` and still names the cancel by `ada` |
 | the history table is dropped, then a cancel that writes the columns | the cancel fails with the error of the trigger |
 | a function `_restart` with a third argument that has a default, beside the generated one | a call with two arguments fails: `is not unique`; it works once the old one is dropped |
+
+Measured for the review, on the same day and the same way, with the
+library unchanged and each step run once:
+
+| Step | Seen |
+|---|---|
+| a `ConnectionProvider` that sets the actor with `set_config`, a trigger on every change of the status that reads it; `cancel` as `ada`, `restart` as `bob` | the history has `ada` and `bob` |
+| the same trigger, then `runPending` and an `UPDATE` by hand | three more rows, all without an actor: two of the worker, one of the statement by hand |
+| `restart` with an actor that contains the character NUL | `true` |
+| a write of that text into a `text` column | fails: `invalid byte sequence for encoding "UTF8": 0x00` |
+| `restart` as a user with `SELECT`, `INSERT` and `UPDATE` on the task table and no privilege on the history table | fails: `permission denied` for the history table |
+| the same, with the trigger function as `SECURITY DEFINER` | `true` |
 
 Cost, on tables of 200,000 rows with the generated indexes:
 
@@ -86,7 +104,10 @@ columns.
 - `lastOperation` holds the name of a `QueueOperation`. In `TaskRecord`
   it is a `String?`: SQL of the application may write a name of its own,
   and a value outside the enum must not keep the row from being read,
-  since every operator call reads it first.
+  since every operator call for a single task reads it first.
+- The names of `QueueOperation` that are written here become part of the
+  schema. From 1.0 on they are stable, as the names of the statuses are
+  ([ADR 0002](0002-status-model.md)). Its KDoc says so.
 - `lastOperatedBy` is null when the call had no actor and
   `CallerContextProvider` gave none. The operation and the time are
   written all the same, so that the actor of an earlier operation is not
@@ -129,13 +150,30 @@ succeeded names the restart.
   without it works as before and records a null actor. `_resume` keeps its
   required actor.
 - All of them write the three columns, with the names in the table above.
-- The view `_on_hold` has the three columns at its end.
+- The view `_on_hold` has the three columns at its end. They name the last
+  operation, which is not always what put the task on hold: a task that
+  `bob` resumed and whose handler then handed it over is `ON_HOLD` beside
+  `RESUME` and `bob`. An operator held the task when `last_operation` is
+  `HOLD` or `PAUSE_CYCLE`. The KDoc of `createViews` and the recipes say
+  so.
+- `docs/upgrading.md` drops the functions and creates them again in one
+  transaction. A function of the earlier version goes on working and
+  leaves the columns as they are.
 
 ### Recipes
 
-- The recipes in `docs/sql-recipes.md` that do what one of these calls
-  does set the three columns. A statement that leaves them out moves the
-  task and leaves the earlier operation in the row. The page says so.
+- The statements in the documentation that do what one of these calls does
+  set the three columns: in `docs/sql-recipes.md` the restart, also of
+  every failed task of a type, the completion, the cancel, also under
+  "Skip tonight's run", the hold, the resume and the pause, the resume and
+  the cancel of a cycle; in `docs/guide.md` the restart under "Operate with
+  SQL" and the cancel under "Leaving Pendenz". A statement that leaves them
+  out moves the task and leaves the earlier operation in the row. The page
+  says so.
+- The recipes that correspond to none of these calls leave the columns
+  alone: postponing a task or making it due, changing its priority, and
+  releasing a running task without a deadline
+  ([ADR 0091](0091-a-running-task-without-a-deadline.md)).
 - A new recipe, "Keep a history of operations", has a table of the
   application, a trigger function and this trigger:
 
@@ -151,6 +189,10 @@ succeeded names the restart.
   can read the status before and after, the reason and the three columns.
 - The recipe says that the history is written in the transaction of the
   operation. When the insert fails, so does the operation, at its caller.
+- The trigger function runs with the privileges of the user who moves the
+  task. The recipe therefore grants `INSERT` on the history table to the
+  user of the queue and to everyone who runs the statements by hand. As the
+  other way it names `SECURITY DEFINER` with a fixed `search_path`.
 - The library generates neither the table nor the trigger. What a history
   holds and how long it is kept is the application's.
 
@@ -165,7 +207,9 @@ succeeded names the restart.
   column of the mapping; a `last_operation` too narrow for the 12
   characters of `CANCEL_CYCLE` as a warning, since only an operation
   fails on it; and `last_operated_at` that is no `timestamptz` as it does
-  for the other times.
+  for the other times. It cannot report a `last_operated_by` that an
+  application made too narrow, because it does not know the actors; an
+  operation with a longer one then fails at its caller.
 - The in-memory store writes and clears the same three values at the same
   calls. It has no triggers, so a history is a matter of PostgreSQL.
 
@@ -215,24 +259,41 @@ Against PostgreSQL:
 - a value in `last_operation` that is no `QueueOperation`: `find` returns
   it and `restart` works;
 - the recipes, run from the page: the row has the values the call writes;
+- the statements of the guide, in the same way;
 - the recipe for the history: one row for each operation and none for a
   claim, an outcome or a replacement; with the history table dropped, the
   operation fails and the task is unchanged;
+- the same recipe as a user with the privileges the guide names for the
+  queue: the operation succeeds with the grant of the recipe and fails
+  without it;
+- `_on_hold` for a task that was resumed and then handed over: the row
+  names the resume;
 - a mapping with other names for the three columns;
 - the schema check: a missing column, a narrow one, a time without a zone.
+
+`RandomSequenceEndToEndTest` compares the three values of both stores after
+every step.
 
 In Java: a `TaskRecord` and a `TaskColumnMapping` built with the three
 values.
 
 ## Rejected alternatives
 
-- **The recipe with a trigger alone.** It leaves the schema as it is. The
-  trigger has no way to learn the actor, as measured.
-- **The actor in a session setting for a trigger.** The library would run
-  `set_config('pendenz.actor', ..., true)` before each move, and a trigger
-  would read it. No column is needed. It costs a statement per operation
-  for every application, also those without a trigger, and the row shows
-  nothing.
+- **A recipe alone, without columns.** A `ConnectionProvider` that sets the
+  actor and a trigger on the status, as measured, or a record the
+  application writes in a transaction the call joins. The schema, the
+  stores and the dialects stay as they are, the application gets a whole
+  history, and a trigger on the status also sees moves by SQL that names no
+  operation. It needs to be set up before the operation somebody asks
+  about, and the question tends to come afterwards. The row, the view
+  `_on_hold` and `TaskRecord` show nothing, the in-memory store has no
+  counterpart to the trigger, and a move without an actor cannot be told
+  from one of the worker by the setting. This is the closest alternative;
+  open decision 1 puts it to the maintainer.
+- **The library sets the actor for a trigger.** It would run `set_config`
+  before each move, so that the application needs no `ConnectionProvider`
+  of its own. It costs a statement per operation for every application,
+  also those without a trigger, and the row shows nothing.
 - **A history table of the library.** It would hold every operation. It
   adds a table, a retention for it and a mapping, for every application
   that wants to know the last actor only. The columns and the trigger give
@@ -257,14 +318,29 @@ values.
 ## Consequences
 
 - Who applied the last operation can be read in the row, without a
-  listener, and a trigger can keep all of them.
+  listener and without anything set up before, and a trigger can keep all
+  of them.
 - The columns hold one operation. The next one overwrites it, and without
   the trigger the earlier one is gone.
 - SQL that moves a task and does not write the columns leaves a wrong
   impression: the row names an operation that did not lead to its status.
   The same holds for instances of an earlier version that run beside the
-  new one. `last_operation` and the time make it visible; nothing prevents
-  it.
+  new one, and for generated functions that were not created again. A
+  comparison of `last_operation` with the status shows some of these cases;
+  nothing prevents them. A trigger of the application cannot correct them
+  safely, since such a statement looks like one of the worker.
+- `ON_HOLD` beside an operation that is no hold means that the handler put
+  the task there, or SQL that left the columns out. `ON_HOLD` without an
+  operation is also what the rule of the type leaves at the enqueue.
+- A history written by the recipe does not have the moves of SQL that
+  leaves the columns out.
+- An actor that contains the character NUL is refused by PostgreSQL. For
+  `resume` it is so today; `restart`, `complete`, `hold` and `cancel` accept
+  it today and fail with it at the caller afterwards.
+- With the recipe for the history, a missing privilege on its table fails
+  every operation.
+- Names in `QueueOperation` that are written to the row can no longer be
+  changed freely: from 1.0 on, renaming one breaks the schema.
 - Every task table needs three more columns before the new version starts;
   the schema check refuses the start without them. The earlier version
   works with the columns in place, as measured. An archive table of
@@ -277,8 +353,10 @@ values.
   archive and in a history after that. The table under "Sensitive data" in
   the guide names the column.
 - Three public properties in `TaskColumnMapping` and in `TaskRecord` and
-  their builders. `TaskStore`, `CycleStore`, `TaskSql` and `CycleSql`
-  change in a way that breaks a store or a dialect of an application.
+  their builders; the constructors of both get three parameters more, and
+  code compiled against the earlier ones is compiled again. `TaskStore`,
+  `CycleStore`, `TaskSql` and `CycleSql` change in a way that breaks a store
+  or a dialect of an application.
 - Principle 2, "The schema is yours", is under strain: the library asks
   for three columns more, whether the application reads them or not. The
   names are mapped as those of the other columns are.
@@ -291,8 +369,10 @@ values.
 Each with the proposal this draft follows.
 
 1. Where the actor is recorded: columns for the last operation and a
-   recipe for the history (proposed); a history table of the library; or
-   nothing, with the documentation as it is.
+   recipe for the history (proposed), which answers without anything set up
+   before; or a recipe alone, which leaves the schema and the stores as they
+   are and answers only where it was set up. A history table of the library
+   is a third way.
 2. Which columns: operation, actor and time (proposed); or actor and time.
 3. `resumedBy` and `resumedAt` stay beside them (proposed); or the new
    columns replace them.
@@ -306,3 +386,6 @@ Each with the proposal this draft follows.
    `QueueOperation` and `lastError` (proposed); or `lastMove`,
    `lastMovedBy` and `lastMovedAt`, after `OperatorMove`.
 9. The view `_on_hold` shows the columns (proposed); or stays as it is.
+10. The names of `QueueOperation` that are written to the row are stable
+    from 1.0 on (proposed); or the columns hold names of their own, apart
+    from the enum.
