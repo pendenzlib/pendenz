@@ -41,9 +41,11 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// How many random sequences RandomSequenceEndToEndTest runs, unless its default suffices.
-providers.gradleProperty("pendenz.randomSequences").orNull?.let { count ->
-    tasks.withType<Test>().configureEach { systemProperty("pendenz.randomSequences", count) }
+// How many random sequences RandomSequenceEndToEndTest runs and with which seed it begins, unless its defaults suffice.
+listOf("pendenz.randomSequences", "pendenz.firstRandomSeed").forEach { name ->
+    providers.gradleProperty(name).orNull?.let { value ->
+        tasks.withType<Test>().configureEach { systemProperty(name, value) }
+    }
 }
 
 // The fixtures are for this repository's tests, not for users.

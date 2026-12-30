@@ -82,8 +82,12 @@ protecting a living worker and the expired lock relieving a dead one.
 in-memory store and on PostgreSQL and compares answers, events, handler
 runs and rows after every step. The seeds are fixed, 20 by default;
 `./gradlew :pendenz-core:test --tests '*RandomSequence*'
--Ppendenz.randomSequences=700` runs more. A failure names the seed and the
-shortest sequence of steps it found. The steps come one after the other,
+-Ppendenz.randomSequences=700` runs more, and
+`-Ppendenz.firstRandomSeed=5001` begins with another seed than 1. The
+workflow `postgres-versions.yml` runs 700 every night, each night with
+other seeds. A failure names the seed and the shortest sequence of steps it
+found; `-Ppendenz.randomSequences=1 -Ppendenz.firstRandomSeed=<seed>`
+repeats it. The steps come one after the other,
 so the test says nothing about calls at the same time.
 
 ## Library versions
