@@ -68,6 +68,30 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 assertThat(claimed.map { it.id }).containsExactly(acme)
             }
 
+        @ParameterizedTest
+        @CsvSource("smtp:a, smtp:%", "smtp:%, smtp:a")
+        fun `runPending - paused and open limit with names of one length - runs nothing, whichever was set first`(
+            firstName: String,
+            secondName: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val greetType = TaskType.withJsonPayload<String>("greet")
+            val pendenz =
+                Pendenz.create {
+                    store(store)
+                    clock(MutableClock())
+                    register(greetType) { _, _ -> }
+                }
+            listOf(firstName, secondName).forEach { name ->
+                pendenz.resources.setLimit(name, if (name == "smtp:%") 0 else 2)
+            }
+            pendenz.enqueue(greetType, "Ada") { resource = "smtp:a" }
+
+            val ranTaskCount = pendenz.runPending()
+
+            assertThat(ranTaskCount).isZero()
+        }
+
         @Test
         fun `claimFromGroup - resource in the filter's full set - returns nothing`() =
             runBlocking<Unit> {

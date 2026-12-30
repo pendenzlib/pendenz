@@ -45,7 +45,8 @@ public class ResourceService internal constructor(
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
      * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
      * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
-     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
+     * above 0 keeps its resources running beside a pattern at 0. Of names of equal length a limit of 0 wins,
+     * then the first by name. See ADR 0017.
      *
      * @param maxRunning how many tasks of one resource may run at the same time; not negative.
      */

@@ -958,7 +958,8 @@ operator's change survives a restart. From code, `resources.setLimit(name, maxRu
 A limit of 0 pauses a resource: its tasks stay `PENDING`, running ones
 finish. `resources.setLimit("customer:%", 0)` pauses every customer, and
 a longer row such as `customer:acme` with a limit above 0 lets that one
-through. Unlike a block ([below](#decisions-a-handler-reports)), a pause
+through. A row with a name of the same length does not: of equally long
+names a limit of 0 wins, then the first by name. Unlike a block ([below](#decisions-a-handler-reports)), a pause
 has no end time; it lasts until the limit is raised.
 
 A cycle started from a query cannot apply `fromPayload`; its query names
