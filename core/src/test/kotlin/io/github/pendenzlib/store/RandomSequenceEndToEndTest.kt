@@ -20,7 +20,8 @@ import java.util.stream.IntStream
  * same answers, events, handler runs and rows (ADR 0006). Unlike the contract tests, which check one operation in a
  * situation somebody thought of, this meets the sequences nobody wrote down.
  *
- * The seeds are fixed, so a run repeats. `-Ppendenz.randomSequences=700` runs more of them.
+ * The seeds are fixed, so a run repeats. `-Ppendenz.randomSequences=700` runs more of them, and
+ * `-Ppendenz.firstRandomSeed=5001` begins with another one than 1.
  */
 class RandomSequenceEndToEndTest {
     @ParameterizedTest(name = "seed {0}")
@@ -117,7 +118,10 @@ class RandomSequenceEndToEndTest {
         val database = PostgresDatabase()
 
         @JvmStatic
-        fun seeds(): IntStream =
-            IntStream.rangeClosed(1, Integer.getInteger("pendenz.randomSequences", DEFAULT_SEQUENCE_COUNT))
+        fun seeds(): IntStream {
+            val firstSeed = Integer.getInteger("pendenz.firstRandomSeed", 1)
+            val sequenceCount = Integer.getInteger("pendenz.randomSequences", DEFAULT_SEQUENCE_COUNT)
+            return IntStream.range(firstSeed, firstSeed + sequenceCount)
+        }
     }
 }

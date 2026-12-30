@@ -1,6 +1,6 @@
 name: PostgreSQL versions
 
-# The tests on the supported majors that ci.yml does not run on (ADR 0004).
+# The tests on the supported majors that ci.yml does not run on (ADR 0004), and more random sequences than there.
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -29,3 +29,26 @@ jobs:
           cache-provider: basic
       - name: Test
         run: ./gradlew test --continue --no-daemon -Ppendenz.testPostgres=${{ matrix.postgres }}
+
+  random-sequences:
+    # The in-memory store against PostgreSQL 17, with seeds no earlier run had; the build runs seeds 1 to 20.
+    name: Random sequences on both stores
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # The open-source cache, as in ci.yml.
+          cache-provider: basic
+      - name: Test
+        # A second attempt of the same run keeps the run number and so the seeds.
+        run: |
+          first_seed=$((GITHUB_RUN_NUMBER * 700 + 1))
+          echo "seeds $first_seed to $((first_seed + 699))"
+          ./gradlew :pendenz-core:test --tests '*RandomSequenceEndToEndTest' --no-daemon \
+            -Ppendenz.randomSequences=700 -Ppendenz.firstRandomSeed=$first_seed
