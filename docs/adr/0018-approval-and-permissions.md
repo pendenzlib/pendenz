@@ -210,3 +210,7 @@ rule that returns the reason to hold a task at its enqueue; the status
 is `ON_HOLD`, `approve` is `resume`, `decline` is `cancel` with a
 reason, and the columns for the approver are `resumedBy` and
 `resumedAt` in the mapping.
+
+Noted 2026-12-30: ADR 0092 proposed columns for who did the last operator
+action and was rejected. The actor stays with the listener, and the guide
+shows how an application records it.

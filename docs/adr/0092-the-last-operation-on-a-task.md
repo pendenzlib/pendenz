@@ -1,7 +1,11 @@
 # The last operation on a task
 
-- Status: proposed
+- Status: rejected
 - Date: 2026-12-30
+
+Rejected by the maintainer; nothing of it is implemented. The reasons are
+[at the end](#why-it-was-rejected-2026-12-30). The text between is the draft
+as it was reviewed.
 
 ## Context
 
@@ -389,3 +393,22 @@ Each with the proposal this draft follows.
 10. The names of `QueueOperation` that are written to the row are stable
     from 1.0 on (proposed); or the columns hold names of their own, apart
     from the enum.
+
+## Why it was rejected (2026-12-30)
+
+- The actor is available today. `TaskListener.onOperatorMove` has the
+  operation, the actor, the status before and after and the reason, and an
+  application that writes them down has a history, where the columns hold the
+  last operation only. Where no entry may be missing, the application writes
+  its record in the transaction of the operation.
+- What the columns add is an answer in the row without anything set up
+  before. The price is three required columns in every task table, a break
+  for the stores and dialects of applications, and a wrong name in the row
+  after SQL that leaves the columns out. No application has asked for it.
+- `docs/guide.md` describes both ways under "Who did what to a task". They
+  have the limits the draft names: a listener hears at most once, neither way
+  sees SQL by hand or the generated functions, and both have to be in place
+  before the operation.
+
+The question can be opened again when an application needs the answer in the
+row. Required columns that are added after 1.0 cost more than before.
