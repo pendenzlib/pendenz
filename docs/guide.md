@@ -2143,6 +2143,86 @@ whose handler reported another resource than its own keeps its run time
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.
 
+### Who did what to a task
+
+The row names who created a task and who resumed it last. Who restarted,
+completed, held or cancelled it is not stored; an application that wants
+to know keeps a record of its own. It has two ways, and both record only
+what happens once they are in place.
+
+**A listener** hears every operator call with its actor, the status before
+and after, and the reason:
+
+```kotlin
+class OperationLog : TaskListener<Long> {
+    private val log = LoggerFactory.getLogger(OperationLog::class.java)
+
+    override fun onOperatorMove(move: OperatorMove<Long>) {
+        log.info("task {}: {} by {}, {} -> {}, reason: {}",
+            move.id, move.operation, move.actor, move.fromStatus, move.toStatus, move.reason)
+    }
+
+    override fun onCycleMoved(event: CycleEvent<Long>) {
+        log.info("cycle {}: {} by {}, {} tasks", event.id, event.operation, event.actor, event.taskCount)
+    }
+}
+
+val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
+    dataSource(dataSource)
+    listener(OperationLog())
+}
+```
+
+- The event arrives after the commit and at most once. A process that ends
+  between the two leaves an operation without an entry.
+- A listener that throws is logged and ignored; the operation stands.
+- The pause, the resume and the cancel of a cycle, and
+  `cycles.resumeHeldTasks`, are one event for the cycle with the number of
+  tasks, not one for each task.
+- To keep the entries in a table, the listener inserts them as in
+  [Keep the errors of earlier attempts](#keep-the-errors-of-earlier-attempts).
+
+**A record in the same transaction** is there exactly when the operation
+is. The call has to join the transaction of the application, as it does
+[with Spring](spring.md):
+
+```sql
+CREATE TABLE billing_task_operation (
+    task_id     bigint      NOT NULL,
+    operation   text        NOT NULL,
+    actor       text        NOT NULL,
+    operated_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+```kotlin
+@Service
+class TaskDesk(private val jdbc: JdbcClient, private val pendenz: PendenzJava<Long>) {
+    @Transactional
+    fun cancel(taskId: Long, reason: String, user: User): Boolean {
+        val isCancelled = pendenz.cancel(taskId, reason, user.name)
+        if (isCancelled) {
+            jdbc.sql("INSERT INTO billing_task_operation (task_id, operation, actor) VALUES (?, 'CANCEL', ?)")
+                .params(taskId, user.name)
+                .update()
+        }
+        return isCancelled
+    }
+}
+```
+
+- When the insert fails, the exception rolls the cancel back as well.
+- With `dataSource(...)` every call has a transaction of its own and joins
+  none. Without Spring, a `ConnectionProvider` of the application hands the
+  queue the connection of its transaction
+  ([ADR 0023](adr/0023-spring-boot-starter.md)).
+
+SQL by hand and the generated functions reach neither of the two. Whoever
+moves a task with them adds the insert to the same transaction.
+
+A name in a log or a table of the application is not removed by the
+retention of the task ([Sensitive data](#sensitive-data)).
+
 ## Test without a database
 
 The in-memory store keeps tasks in a map, and `runPending()` runs whatever

@@ -927,8 +927,9 @@ application, in the code that calls the queue and knows the user. The
 queue refuses nobody: it has no permission check, and it does not
 compare who resumes with the creator. The row keeps who created a task
 and who resumed it last. The actor of a restart, a complete, a hold or a
-cancel goes to the listener only, which hears each at most once. [The guide](guide.md#who-may-do-what) shows the check in front
-of a call. SQL is governed by the database's grants
+cancel goes to the listener only, which hears each at most once. The guide
+shows the check [in front of a call](guide.md#who-may-do-what) and how an
+application [records who did what](guide.md#who-did-what-to-a-task). SQL is governed by the database's grants
 ([ADR 0018](adr/0018-approval-and-permissions.md),
 [ADR 0052](adr/0052-permissions-belong-to-the-application.md),
 [ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).

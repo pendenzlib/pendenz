@@ -37,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy
 import org.springframework.transaction.PlatformTransactionManager
@@ -375,6 +377,55 @@ class SpringConnectionProviderTest {
 
             // Assert
             assertThat(tasks()).isZero()
+        }
+    }
+
+    /** An application that records who cancelled a task in the transaction of the cancel. */
+    @Nested
+    inner class OperatorInterventions {
+        private lateinit var recordTable: String
+
+        @BeforeEach
+        fun createRecordTable() {
+            recordTable = db.uniqueName("operation")
+            db.sql("CREATE TABLE $recordTable (task_id bigint NOT NULL, actor text NOT NULL)")
+        }
+
+        private fun record(
+            taskId: Long,
+            actor: String?,
+        ) = JdbcTemplate(dataSource).update("INSERT INTO $recordTable (task_id, actor) VALUES (?, ?)", taskId, actor)
+
+        private fun readActors(): List<String?> =
+            JdbcTemplate(dataSource).queryForList("SELECT actor FROM $recordTable", String::class.java)
+
+        @Test
+        fun `cancel - recorded in the caller's transaction, which commits - keeps the cancel and the actor`() {
+            // Arrange
+            val pendenz = pendenz()
+            val id = runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0201")) }
+
+            // Act
+            inTransaction { if (runBlocking { pendenz.cancel(id, actor = "Ada") }) record(id, "Ada") }
+
+            // Assert
+            assertThat(runBlocking { pendenz.find(id) }?.status).isEqualTo(TaskStatus.CANCELLED)
+            assertThat(readActors()).containsExactly("Ada")
+        }
+
+        @Test
+        fun `cancel - the record in the caller's transaction is refused - the task stays PENDING`() {
+            // Arrange
+            val pendenz = pendenz()
+            val id = runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0202")) }
+
+            // Act
+            assertThatThrownBy { inTransaction { if (runBlocking { pendenz.cancel(id) }) record(id, null) } }
+                .isInstanceOf(DataIntegrityViolationException::class.java)
+
+            // Assert
+            assertThat(runBlocking { pendenz.find(id) }?.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(readActors()).isEmpty()
         }
     }
 
