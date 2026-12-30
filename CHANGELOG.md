@@ -1287,6 +1287,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **The in-memory store treats limits with names of equal length as
+  PostgreSQL does.** When two rows of one length matched a resource, such
+  as `smtp:a` and `smtp:%`, it applied the one that was set first. A limit
+  of 0 now wins, then the first by name.
 - **A task type whose name contains half of a surrogate pair is refused**
   with an `IllegalArgumentException`. The driver stores the half as `?`,
   so the tasks of the type were never run, and `runPending` ended at them

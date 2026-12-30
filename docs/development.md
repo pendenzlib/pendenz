@@ -78,6 +78,14 @@ The end-to-end tests run workers against the real database, two of them
 in a second JVM that the test kills mid-task, to show the heartbeat
 protecting a living worker and the expired lock relieving a dead one.
 
+`RandomSequenceEndToEndTest` carries out random sequences of steps on the
+in-memory store and on PostgreSQL and compares answers, events, handler
+runs and rows after every step. The seeds are fixed, 20 by default;
+`./gradlew :pendenz-core:test --tests '*RandomSequence*'
+-Ppendenz.randomSequences=700` runs more. A failure names the seed and the
+shortest sequence of steps it found. The steps come one after the other,
+so the test says nothing about calls at the same time.
+
 ## Library versions
 
 The libraries are compiled against the oldest kotlinx-coroutines,

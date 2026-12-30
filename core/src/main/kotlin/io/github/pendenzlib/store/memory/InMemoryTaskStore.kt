@@ -276,12 +276,18 @@ public class InMemoryTaskStore<ID : Any>(
         status == TaskStatus.RUNNING ||
             (status == TaskStatus.CANCELLED && lockedUntil?.isAfter(now) == true)
 
-    /** The longest matching limit, `LIKE` semantics with `%` and `_`; unlimited without a match. */
+    /**
+     * The longest matching limit, `LIKE` semantics with `%` and `_`; unlimited without a match. Of names of equal
+     * length a limit of zero wins, since only a longer name overrides a pause (ADR 0029), then the first by name.
+     */
     private fun resolveLimit(resource: String): Int =
         limits.entries
             .filter { (pattern, _) -> regexByPattern.getOrPut(pattern) { createLikeRegex(pattern) }.matches(resource) }
-            .maxByOrNull { escapeTrailingBackslash(it.key).length }
-            ?.value ?: Int.MAX_VALUE
+            .minWithOrNull(
+                compareByDescending<Map.Entry<String, Int>> { escapeTrailingBackslash(it.key).length }
+                    .thenByDescending { it.value == 0 }
+                    .thenBy { it.key },
+            )?.value ?: Int.MAX_VALUE
 
     override fun readDueGroups(
         transaction: StoreTransaction,

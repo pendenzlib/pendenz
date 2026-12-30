@@ -15,15 +15,17 @@ import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
+import javax.sql.DataSource
 
 /**
  * A [JdbcTaskStore] on [table] with every sub-store, for the contract tests of the stores. Creates the table of
  * each sub-store beside [table], named after it with the suffix `_limit`, `_cycle`, `_block`, `_rate`, `_start`,
- * `_recurrence`, `_timeout` or `_pause`.
+ * `_recurrence`, `_timeout` or `_pause`. The store takes its connections from [storeDataSource].
  */
 fun PostgresDatabase.createJdbcStore(
     table: TaskTable<Long> = createTable(),
     payloadColumns: List<PayloadColumn> = listOf(PayloadColumn("payload", SqlType.JSONB)),
+    storeDataSource: DataSource = dataSource,
 ): JdbcTaskStore<Long> {
     val limits = ResourceLimitTable(name = "${table.name}_limit")
     val cycles = CycleTable(IdType.BIGINT, "${table.name}_cycle")
@@ -43,7 +45,7 @@ fun PostgresDatabase.createJdbcStore(
     sql(PostgresDdlGenerator.createPauseTable(pauses))
     return JdbcTaskStore(
         table,
-        DataSourceConnectionProvider(dataSource),
+        DataSourceConnectionProvider(storeDataSource),
         payloadColumns,
         limitTable = limits,
         cycleTable = cycles,

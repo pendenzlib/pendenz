@@ -41,6 +41,11 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
+// How many random sequences RandomSequenceEndToEndTest runs, unless its default suffices.
+providers.gradleProperty("pendenz.randomSequences").orNull?.let { count ->
+    tasks.withType<Test>().configureEach { systemProperty("pendenz.randomSequences", count) }
+}
+
 // The fixtures are for this repository's tests, not for users.
 val javaComponent = components["java"] as AdhocComponentWithVariants
 javaComponent.withVariantsFromConfiguration(configurations["testFixturesApiElements"]) { skip() }
