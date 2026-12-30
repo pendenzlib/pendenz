@@ -34,9 +34,7 @@ class RandomSequenceEndToEndTest {
 
         // Only a failure pays for the search of a shorter sequence
         val shortest = difference?.let { shorten(it) }
-        assertThat(shortest?.inMemory)
-            .describedAs("seed %d, shortest sequence that differs:%n%s", seed, shortest?.steps?.joinToString("\n"))
-            .isEqualTo(shortest?.postgres)
+        assertThat(shortest?.describe()).describedAs("seed %d", seed).isNull()
     }
 
     /** The first step after which the stores differ, or null. */
@@ -56,8 +54,8 @@ class RandomSequenceEndToEndTest {
             if (postgresLines != inMemoryLines) {
                 return StoreDifference(
                     steps.take(index + 1),
-                    postgresLines - inMemoryLines.toSet(),
-                    inMemoryLines - postgresLines.toSet(),
+                    postgresLines,
+                    inMemoryLines,
                 )
             }
         }
@@ -80,8 +78,8 @@ class RandomSequenceEndToEndTest {
      * Where the two stores part.
      *
      * @property steps the steps up to the one that shows the difference.
-     * @property postgres the lines only PostgreSQL gives after that step.
-     * @property inMemory the lines only the in-memory store gives after it.
+     * @property postgres every line PostgreSQL gives after that step.
+     * @property inMemory every line the in-memory store gives after it.
      */
     private data class StoreDifference(
         val steps: List<RandomStep>,
@@ -89,6 +87,25 @@ class RandomSequenceEndToEndTest {
         val inMemory: List<String>,
     ) {
         val stepCount get() = steps.size
+
+        /** The steps and the lines only one store gives; the first line that differs when both give the same ones. */
+        fun describe(): String {
+            val onlyPostgres = postgres - inMemory.toSet()
+            val onlyInMemory = inMemory - postgres.toSet()
+            val isOrderOrCount = onlyPostgres.isEmpty() && onlyInMemory.isEmpty()
+            val index = postgres.indices.firstOrNull { postgres[it] != inMemory.getOrNull(it) } ?: postgres.size
+            val differingLines =
+                if (isOrderOrCount) {
+                    listOf(
+                        "the same lines in another order or number, from line ${index + 1} on",
+                        "PostgreSQL: ${postgres.getOrNull(index)}",
+                        "in memory: ${inMemory.getOrNull(index)}",
+                    )
+                } else {
+                    onlyPostgres.map { "only PostgreSQL: $it" } + onlyInMemory.map { "only in memory: $it" }
+                }
+            return (listOf("shortest sequence that differs:") + steps + differingLines).joinToString("\n")
+        }
     }
 
     private companion object {
