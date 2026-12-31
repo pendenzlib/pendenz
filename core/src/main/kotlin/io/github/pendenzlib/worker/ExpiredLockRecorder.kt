@@ -9,7 +9,6 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.toContext
-import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -144,8 +143,6 @@ internal class ExpiredLockRecorder<ID : Any>(
     private inline fun <T> runWrappingFailure(write: () -> T): T =
         try {
             write()
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
             throw ExpiredLockWriteException(exception)
         }

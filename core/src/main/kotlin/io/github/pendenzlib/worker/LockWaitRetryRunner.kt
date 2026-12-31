@@ -1,7 +1,7 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.RefusedWriteDetector
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 
@@ -33,9 +33,8 @@ internal class LockWaitRetryRunner(
             val startedAt = System.nanoTime()
             try {
                 return write()
-            } catch (exception: CancellationException) {
-                throw exception
             } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 if (!RefusedWriteDetector.isLockWaitError(exception)) throw exception
                 log.warn("worker {} could not {}, again in {} ms", workerId, description, pause, exception)
             }

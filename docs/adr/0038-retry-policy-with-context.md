@@ -133,3 +133,19 @@ public class FailedAttempt(
 4. A policy that throws gives up: the task becomes `FAILED` with the
    handler's error, and the exception is logged.
 5. Neither the payload nor `created_at` is part of the failed attempt.
+
+## Amended on 2026-12-31: a policy that throws a `CancellationException`
+
+"Cancellation propagates" in the decision "A policy that throws gives up"
+no longer holds. A policy is not a suspending function, so the
+cancellation of the worker cannot arrive in it. What it throws is its own,
+for example the `TimeoutCancellationException` of a `withTimeout` inside
+`runBlocking`. Passed on, it had the consequences the decision is meant to
+prevent: after a failed handler the task stayed `RUNNING` until its lock
+expired, and then the exception failed the poll for every type, at every
+poll interval.
+
+A policy that throws a `CancellationException` gives up like one that
+throws anything else: it is logged, and the task becomes `FAILED`. The
+same holds for a `LastErrorFormatter`: the class name of the error is
+stored.

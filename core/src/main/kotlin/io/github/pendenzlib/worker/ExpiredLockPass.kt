@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.LockExpiredException
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.listener.TaskListener
@@ -7,7 +8,6 @@ import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.toContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -89,9 +89,8 @@ internal class ExpiredLockPass<ID : Any>(
                     read?.let { expiredLockRecorder.recordFailedAttempt(transaction, it.task, it.nextAttempt, now) }
                 }
             recordedLock?.let { expiredLockRecorder.report(listOf(it)) }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             val row = read
             when {
                 row == null || !RefusedWriteDetector.isRowError(exception) -> throw exception
@@ -137,9 +136,8 @@ internal class ExpiredLockPass<ID : Any>(
                         }
                 }
             recordedLock?.let { expiredLockRecorder.report(listOf(it)) }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             if (!RefusedWriteDetector.isRowError(exception)) throw exception
             setAside(row.task, now, exception)
         }

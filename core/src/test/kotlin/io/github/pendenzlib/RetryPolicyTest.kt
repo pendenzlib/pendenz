@@ -4,7 +4,9 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -148,6 +150,50 @@ class RetryPolicyTest {
                 assertThat(pendenz.find(lost)!!.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(pendenz.find(lost)!!.lastError).contains("LockExpiredException")
                 assertThat(greeted).containsExactly("globex")
+            }
+    }
+
+    @Nested
+    inner class PolicyThatTimesOut {
+        /** What `runBlocking { withTimeout(...) { ... } }` in a policy throws is a CancellationException. */
+        private val timingOut = RetryPolicy { _ -> runBlocking { withTimeout(1) { awaitCancellation() } } }
+        private val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = timingOut)
+
+        @Test
+        fun `retry policy - lookup of its own times out after a handler failure - FAILED with the handler's error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { register(callPartnerType) { _, _ -> error("partner down") } }
+                val id = pendenz.enqueue(callPartnerType, Call("acme"))
+
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(task.lastError).contains("partner down")
+            }
+
+        @Test
+        fun `retry policy - lookup of its own times out for an expired lock - FAILED, the poll runs other tasks`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greetType = TaskType.withJsonPayload<Call>("greet")
+                val pendenz =
+                    pendenz {
+                        register(callPartnerType) { _, _ -> }
+                        register(greetType) { _, _ -> }
+                    }
+                val lost = pendenz.enqueue(callPartnerType, Call("acme"))
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("call-partner"), 1, clock.now) }
+                clock.advance(Duration.ofMinutes(2))
+                val greeting = pendenz.enqueue(greetType, Call("globex"))
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(lost)!!.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(pendenz.find(greeting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
             }
     }
 

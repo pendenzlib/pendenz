@@ -18,7 +18,6 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TimeLimitedTaskStore
 import io.github.pendenzlib.toContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -212,9 +211,8 @@ internal class Worker<ID : Any>(
         while (true) {
             try {
                 return pollInOneTransaction(limit)
-            } catch (exception: CancellationException) {
-                throw exception
             } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 // A store or connection provider of the application may wrap what its transaction throws
                 val promotionFailure = PromotionWriteException.findFailure(exception)
                 val expiredLockFailure = ExpiredLockWriteException.findFailure(exception)
@@ -388,7 +386,7 @@ internal class Worker<ID : Any>(
         log.info("worker {} stopped", workerId)
     }
 
-    // The worker must outlive any single failure, so it catches everything but cancellation.
+    // The worker must outlive any single failure, so it catches everything but its own cancellation.
     @Suppress("TooGenericExceptionCaught")
     private suspend fun pollAndLogFailure(limit: Int): PollClaimResult<ID> =
         try {
@@ -399,16 +397,8 @@ internal class Worker<ID : Any>(
                     log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)
                 }
             }
-        } catch (exception: CancellationException) {
-            if (!currentCoroutineContext().isActive) throw exception
-            failureLogLimiter.logFailure(
-                log,
-                POLL_STEP_NAME,
-                "worker $workerId could not poll, retrying after $pollInterval",
-                exception,
-            )
-            PollClaimResult.nothing()
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             failureLogLimiter.logFailure(
                 log,
                 POLL_STEP_NAME,

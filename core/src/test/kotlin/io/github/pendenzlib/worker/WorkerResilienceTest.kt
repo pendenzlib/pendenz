@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import ch.qos.logback.classic.Level
 import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
@@ -23,6 +24,7 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
+import io.github.pendenzlib.testing.LogRecorder
 import io.github.pendenzlib.testing.awaitStatus
 import io.github.pendenzlib.testing.guest
 import kotlinx.coroutines.CancellationException
@@ -46,6 +48,7 @@ import org.awaitility.kotlin.untilAsserted
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -69,6 +72,11 @@ class WorkerResilienceTest {
         val failNextHeartbeat = AtomicBoolean(false)
         val failNextFinish = AtomicBoolean(false)
 
+        /** How many of the next calls throw a cancellation of the store's own, as a `withTimeout` in it does. */
+        val heartbeatTimeoutCount = AtomicInteger()
+        val finishTimeoutCount = AtomicInteger()
+        val cancelledLockTimeoutCount = AtomicInteger()
+
         override fun finish(
             transaction: StoreTransaction,
             id: Long,
@@ -77,6 +85,7 @@ class WorkerResilienceTest {
             now: Instant,
         ): Boolean {
             if (failNextFinish.compareAndSet(true, false)) error("connection reset")
+            if (finishTimeoutCount.getAndDecrement() > 0) throw CancellationException("the write timed out")
             return inner.finish(transaction, id, expectedVersion, outcome, now)
         }
 
@@ -106,10 +115,26 @@ class WorkerResilienceTest {
             lockedUntil: Instant,
         ): Boolean {
             if (failNextHeartbeat.compareAndSet(true, false)) error("pool exhausted")
+            if (heartbeatTimeoutCount.getAndDecrement() > 0) throw CancellationException("the refresh timed out")
             return inner.extendLock(transaction, id, expectedVersion, lockedUntil).also {
                 if (refreshes.incrementAndGet() >= 2) twoRefreshes.complete(Unit)
             }
         }
+
+        override fun extendCancelledTaskLock(
+            transaction: StoreTransaction,
+            id: Long,
+            workerId: String,
+            lockedUntil: Instant,
+        ): Boolean {
+            if (cancelledLockTimeoutCount.getAndDecrement() > 0) throw CancellationException("the refresh timed out")
+            return inner.extendCancelledTaskLock(transaction, id, workerId, lockedUntil).also {
+                cancelledLockExtensions.incrementAndGet()
+            }
+        }
+
+        /** Refreshes of the lock of a cancelled task that got through. */
+        val cancelledLockExtensions = AtomicInteger()
 
         /** Heartbeats that got through; [twoRefreshes] completes with the second. */
         val refreshes = AtomicInteger()
@@ -164,6 +189,10 @@ class WorkerResilienceTest {
             return inner.readDueGroups(transaction, taskTypes, request)
         }
     }
+
+    @JvmField
+    @RegisterExtension
+    val log = LogRecorder()
 
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Misbehaving(inner)
@@ -790,6 +819,81 @@ class WorkerResilienceTest {
                 startWorker(pendenz, maintenanceInterval = Duration.ofMillis(50))
 
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(store.sweeps.get()).isGreaterThan(2) }
+            }
+    }
+
+    @Nested
+    inner class ForeignCancellationOfARun {
+        @Test
+        fun `extendLock - one refresh times out in the store - the next refreshes go on, the task runs once`() =
+            runBlocking<Unit> {
+                // Arrange: without two refreshes after the one that timed out, the handler times out and FAILS
+                val pendenz = pendenz { _, _ -> withTimeout(5_000) { store.twoRefreshes.await() } }
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
+                store.heartbeatTimeoutCount.set(1)
+
+                // Act
+                startWorker(pendenz, heartbeat = Duration.ofMillis(20), lockTimeout = Duration.ofSeconds(1))
+
+                // Assert
+                val record = awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+                assertThat(record.attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `extendCancelledTaskLock - one refresh times out in the store - the lock is held while the handler runs`() =
+            runBlocking<Unit> {
+                // Arrange: a handler that ignores its cancellation until the test lets it go
+                val handlerMayReturn = CountDownLatch(1)
+                val pendenz = pendenz { _, _ -> handlerMayReturn.await(10, TimeUnit.SECONDS) }
+                val id = pendenz.enqueue(greetType, Greeting("Bob"))
+                store.cancelledLockTimeoutCount.set(1)
+                startWorker(pendenz, heartbeat = Duration.ofMillis(20))
+                awaitStatus(pendenz, id, TaskStatus.RUNNING)
+
+                try {
+                    pendenz.cancel(id)
+
+                    await atMost Duration.ofSeconds(5) untilAsserted {
+                        assertThat(store.cancelledLockExtensions.get()).isGreaterThan(1)
+                    }
+                } finally {
+                    handlerMayReturn.countDown()
+                }
+            }
+
+        @Test
+        fun `runPending - writing the outcome times out once in the store - written on the next try, SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val runs = AtomicInteger()
+                val pendenz = pendenz { _, _ -> runs.incrementAndGet() }
+                val id = pendenz.enqueue(greetType, Greeting("Cleo"))
+                store.finishTimeoutCount.set(1)
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(runs.get()).isEqualTo(1)
+            }
+
+        @Test
+        fun `worker - every write of the outcome times out in the store - the lost outcome is logged at ERROR`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> }
+                val id = pendenz.enqueue(greetType, Greeting("Eve"))
+                store.finishTimeoutCount.set(Int.MAX_VALUE)
+
+                // Act
+                startWorker(pendenz, lockTimeout = Duration.ofMillis(400))
+
+                // Assert
+                await atMost Duration.ofSeconds(5) untilAsserted {
+                    assertThat(log.getEntries("could not record the outcome of task $id"))
+                        .anySatisfy { assertThat(it.level).isEqualTo(Level.ERROR) }
+                }
             }
     }
 

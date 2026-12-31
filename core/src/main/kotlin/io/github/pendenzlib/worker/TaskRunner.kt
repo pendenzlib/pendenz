@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.HandlerDecisionMapper
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
@@ -72,9 +73,8 @@ internal class TaskRunner<ID : Any>(
     ) {
         try {
             runWithHeartbeat(task, fromTable)
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Throwable) {
+            rethrowWhenStopped(exception)
             log.error("worker {} could not record the outcome of task {}", workerId, task.id, exception)
         }
     }
@@ -213,9 +213,8 @@ internal class TaskRunner<ID : Any>(
                     clock.instant().plus(workerOptions.lockTimeout),
                 )
             }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             log.warn("worker {} could not refresh the lock of task {}, trying again", workerId, task.id, exception)
             true
         }
@@ -421,9 +420,8 @@ private class CancelledTaskLockExtender<ID : Any>(
                     clock.instant().plus(workerOptions.lockTimeout),
                 )
             }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             log.warn(
                 "worker {} could not hold the lock of cancelled task {}, trying again",
                 workerId,
