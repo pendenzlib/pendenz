@@ -26,6 +26,13 @@ apart, is split.
 4. Find what today's behaviour costs: the failure, the limit or the
    missing piece that makes the decision necessary. If it can be shown
    on PostgreSQL, measure it (section 3).
+5. Weigh the change in a few lines before the draft: what prompted it (a
+   failure, a finding, a request), what an application that uses the feature
+   does today and would do afterwards, what one that does not use it gains,
+   and the strongest reason against it. When nothing prompted it, or the
+   reason against it is the stronger one, say so and ask before drafting.
+   This is a first look; many consequences show only in the draft, and
+   section 6 asks again.
 
 ## 2. The form
 
@@ -147,13 +154,32 @@ Before the draft is handed over:
   a value has the form for its kind; where a name needs a new last
   word or verb, the draft says so as an open decision.
 
-## 6. Hand over
+## 6. Ask whether it is an improvement
+
+The consequences are known now. Compare the decision with today's behaviour
+once more, as if somebody else had written the draft:
+
+- What does an application that uses the feature have to do before and
+  after? One that does not use it?
+- What gets better that an application cannot reach today by another way?
+- What does the change bring in turn: rules, public API, documentation, a
+  break, a step in an upgrade that can go wrong?
+- Would the draft be written today, knowing its consequences?
+
+The answer goes into the report, with a recommendation: accept, change or
+reject. A draft that turns out to be no improvement has done its work; the
+recommendation is then to reject it, with the reasons, as ADR 0092 and
+ADR 0093 have them. The status stays `proposed` until the maintainer
+decides.
+
+## 7. Hand over
 
 - The draft is added to the index `docs/adr/README.md` as `proposed`.
 - It is committed on a topic branch of its own as
   `docs: propose ADR nnnn for <subject>`, alone: no code, no other
   document.
-- The report names the open decisions with their proposals, what was
+- The report begins with the recommendation of section 6 and its reason. It
+  names the open decisions with their proposals, what was
   measured, and what was not. It says plainly where the draft is
   uncertain.
 
