@@ -76,8 +76,10 @@ What removing the column from an existing table meets:
 
 The library no longer computes, stores or shows a preview. An application
 that wants a text for its tasks builds it from the payload, in a view, in
-its own code or in a payload column. This replaces the parts of ADR 0020
-about the preview; results, validation and provenance stay.
+its own code or in a payload column. What an agent reads of a task can be
+extended by fields the application names, a title for example. This replaces
+the parts of ADR 0020 about the preview; results, validation and provenance
+stay.
 
 ### What is removed
 
@@ -112,6 +114,55 @@ The guide also says what does not serve:
   `cycles.resumeHeldTasks` selects by it, and a resume clears it
   ([ADR 0054](0054-one-status-for-a-task-that-is-held.md),
   [ADR 0056](0056-the-reason-for-the-status-of-a-task.md)).
+
+### Fields of the application for an agent
+
+A server of `pendenz-mcp` takes a function that returns further fields for a
+stored task:
+
+```kotlin
+val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
+    tool(refundType, "Refunds an amount to a customer.", JsonSchemaGenerator.generate<Refund>())
+    fieldProvider { task ->
+        when (task.type) {
+            refundType.name -> {
+                val refund = refundType.decode(task.payload, task.payloadVersion)
+                mapOf("title" to "Refund ${refund.amount} EUR to customer ${refund.customer}")
+            }
+            else -> emptyMap()
+        }
+    }
+}
+```
+
+```json
+{"id": "42", "type": "refund", "status": "ON_HOLD", "createdAt": "...",
+ "fields": {"title": "Refund 120 EUR to customer 42"}}
+```
+
+- **`AgentFieldProvider`** is a `fun interface` with
+  `resolveFields(task: TaskRecord<*>): Map<String, String>`, set once per
+  server with `PendenzMcp.Builder.fieldProvider`, in the form of the filters
+  of ADR 0090. By default there is none.
+- **`get_task` and `list_tasks` show the pairs** in an object `fields`. The
+  names in it are the application's and cannot meet a name the library uses
+  now or later. For an empty map `fields` is left out.
+- **Only for a type the server names**, with `tool(...)` or
+  `readableType(...)`. For any other task the function is not called, as the
+  filters for result and provenance are not.
+- **The answer of an enqueue tool has no `fields`.** The task is committed
+  by then. A function that throws would turn the answer into an error, and
+  an agent that repeats the call without an idempotency key would enqueue
+  the task twice.
+- **A function that throws** is answered as a filter that throws: the
+  general error for the agent, the exception at ERROR in the log. In
+  `list_tasks` one such task fails the whole answer. A function that decodes
+  payloads therefore handles those it cannot decode, one written by a newer
+  version for example.
+
+The function is called when an agent reads, at most once per task in an
+answer, so up to 100 times for one `list_tasks`. It gets the row that was
+read and causes no statement of its own unless the application runs one.
 
 ### An input the preview refuses
 
@@ -163,12 +214,23 @@ is dropped.
   of the record after an enqueue and after a replacement.
 - The view of the recipe, read from the page: its text follows a payload
   that SQL changed.
+- `pendenz-mcp`, a field provider that returns a title: `get_task` and
+  `list_tasks` show it in `fields`, with the value of a payload that SQL
+  changed; the answer of the enqueue tool has no `fields`.
+- `pendenz-mcp`, no provider, and one that returns an empty map: no `fields`.
+- `pendenz-mcp`, a follow-up whose type the server does not name: no
+  `fields`, and the provider was not called for it.
+- `pendenz-mcp`, a provider that returns `status` as a name: the status of
+  the task is unchanged beside it.
+- `pendenz-mcp`, a provider that throws for one of two tasks: the general
+  error without its message from `get_task` for that task and from
+  `list_tasks`; `get_task` answers for the other.
 - `pendenz-mcp`: two types give two enqueue tools, `get_task` and
   `list_tasks`, and no other; none of the answers has a field `preview`; a
   payload whose class refuses it in `init` is an error with the message, and
   no task is written.
-- The Java facade: a task type is built without a preview, and a mapping
-  with a text column is written in Java.
+- From Java: a task type is built without a preview, a mapping with a text
+  column is written, and a field provider is set from a lambda.
 
 The tests of the preview itself are removed. Those that use the column for
 another purpose, such as the one for a missing column in the schema check,
@@ -191,12 +253,22 @@ take another column.
   follow the payload, but the expression is SQL the library does not know.
   An application may add one to its table. With `Retention.archive`, how the
   archive table takes it has to be tried first; that was not measured.
-- **Keep the preview in `pendenz-mcp` alone**, as a function given to
-  `tool(...)` and `readableType(...)` and computed from the stored payload.
-  An agent would go on telling its tasks apart by a text. The module would
-  then decode payloads on every read, and needs a rule for a payload it
-  cannot decode, a function that throws, and a list of a hundred tasks. It
-  can be added later without a break, when an application needs it.
+- **Nothing in place of the preview for an agent.** `list_tasks` would show
+  id, type, status and creation time, and two tasks of one type would differ
+  in the last alone. An agent could filter by a `correlationId` it gave.
+- **A preview function on `tool(...)` and `readableType(...)`** that gets the
+  decoded payload. The application would not call `decode`, but it could
+  return one text only, and the module would need a rule for a payload it
+  cannot decode.
+- **The fields beside those of the library**, without the object `fields`.
+  One level less in the answer. A name the application chose could then be
+  one the library adds later, and a rule would have to say which one wins.
+- **A function that returns the whole answer.** It could also remove or
+  rename what the library shows. The filters of ADR 0090 would no longer
+  hold for a server that has one.
+- **JSON values instead of strings.** A number or a list would keep its type.
+  Provenance is shown as strings as well, and a title is one. It can be
+  added later as a second method.
 
 ## Consequences
 
@@ -206,10 +278,15 @@ take another column.
   the application gives them a view, or declares a column.
 - For an encrypted payload the text in clear needs a payload column, which
   the application then fills deliberately. A view cannot build it.
-- An agent has less to tell its tasks apart: `list_tasks` shows id, type,
-  status and creation time. It can give a `correlationId` when it enqueues
-  and filter by it; `get_task` shows it. A preview before the enqueue is
-  gone; the agent has the arguments it is about to send.
+- An agent reads a title or another text of a task only where the
+  application sets a field provider; without one, `list_tasks` shows id,
+  type, status and creation time. A preview before the enqueue is gone; the
+  agent has the arguments it is about to send.
+- What a field provider returns reaches the agent as it is. It can carry
+  values of the payload or of other tables, and it is the application's to
+  leave out what an agent may not read, for each type it names.
+- Public API added in `pendenz-mcp`: `AgentFieldProvider` and
+  `PendenzMcp.Builder.fieldProvider`.
 - An application whose preview refuses input moves that check to the payload
   class or the hold rule. Without it, the input is accepted.
 - Breaking for callers: the properties, parameters and setters named above.
@@ -236,11 +313,15 @@ Each with the proposal this draft follows.
 
 1. **Whether the preview goes.** Remove function and column (proposed), or
    keep both.
-2. **What an agent sees.** Nothing in place of the preview (proposed); a
-   function on `tool(...)` and `readableType(...)`, computed on read; or
-   `correlationId` in the answers of `list_tasks` as well, so that an agent
-   can tell its tasks apart by a value it chose.
-3. **The column of an existing table.** The application decides, and leaving
+2. **What an agent sees.** Fields the application returns (proposed), one
+   preview text computed from the decoded payload, or nothing.
+3. **Where the fields stand.** In an object `fields` (proposed), or beside
+   the fields of the library.
+4. **A provider that throws in `list_tasks`.** The whole answer is the
+   general error (proposed), as for the filters, or the task is listed
+   without `fields` and the exception is logged.
+5. **The column of an existing table.** The application decides, and leaving
    it is supported (proposed), or the upgrade asks for it to be dropped.
-4. **What the helpdesk example shows.** A view that builds the text for the
-   operator (proposed), a payload column, or no text at all.
+6. **What the helpdesk example shows.** A view that builds the text for the
+   operator and a field provider for the agent (proposed), a payload column,
+   or no text at all.
