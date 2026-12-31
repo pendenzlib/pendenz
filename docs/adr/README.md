@@ -98,3 +98,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0090](0090-what-an-agent-reads-of-a-task.md) | What an agent reads of a task | accepted |
 | [0091](0091-a-running-task-without-a-deadline.md) | A running task without a deadline | accepted |
 | [0092](0092-the-last-operation-on-a-task.md) | The last operation on a task | rejected |
+| [0093](0093-the-preview-of-a-task.md) | The preview of a task | proposed |
