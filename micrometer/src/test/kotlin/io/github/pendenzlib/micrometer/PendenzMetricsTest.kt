@@ -26,6 +26,7 @@ import io.micrometer.core.instrument.Tag
 import io.micrometer.core.instrument.Tags
 import io.micrometer.core.instrument.TimeGauge
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Test
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -755,6 +757,60 @@ class PendenzMetricsTest {
                 }
                 assertThat(failOnce.get()).isFalse()
             }
+
+        @Test
+        fun `watchBacklog - the backlog query times out once in the store - the next refresh sets the gauge`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenzWhoseFirstBacklogReadTimesOut()
+                pendenz.enqueue(greetType, Greeting("Ada"))
+
+                metrics.watchBacklog(pendenz, scope, Duration.ofMillis(20))
+
+                await atMost Duration.ofSeconds(5) untilAsserted {
+                    assertThat(backlog("greet", TaskStatus.PENDING)).isEqualTo(1.0)
+                }
+            }
+
+        @Test
+        fun `watchBacklog - on an executor, the query times out once in the store - the next refresh sets the gauge`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenzWhoseFirstBacklogReadTimesOut()
+                pendenz.enqueue(greetType, Greeting("Bob"))
+                val executor = Executors.newSingleThreadScheduledExecutor()
+
+                try {
+                    metrics.watchBacklog(pendenz, executor, Duration.ofMillis(20))
+
+                    await atMost Duration.ofSeconds(5) untilAsserted {
+                        assertThat(backlog("greet", TaskStatus.PENDING)).isEqualTo(1.0)
+                    }
+                } finally {
+                    executor.shutdownNow()
+                }
+            }
+
+        /** The first read throws a CancellationException of its own, as a `withTimeout` in a provider does. */
+        private fun pendenzWhoseFirstBacklogReadTimesOut(): Pendenz<Long> {
+            val isFirstRead = AtomicBoolean(true)
+            val inner = InMemoryTaskStore(IdType.BIGINT)
+            val timingOut =
+                object : TaskStore<Long> by inner {
+                    override fun readBacklog(
+                        transaction: StoreTransaction,
+                        now: Instant,
+                    ): List<io.github.pendenzlib.Backlog> {
+                        if (isFirstRead.getAndSet(false)) throw CancellationException("no connection within a second")
+                        return inner.readBacklog(transaction, now)
+                    }
+                }
+            return Pendenz.create {
+                store(timingOut)
+                clock(clock)
+                register(greetType) { _, _ -> }
+            }
+        }
 
         @Test
         fun `watchBacklog - task enqueued after the watch started - the gauge reaches 1`() =

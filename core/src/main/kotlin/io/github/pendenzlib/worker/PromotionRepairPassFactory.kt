@@ -1,8 +1,8 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.store.TaskStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -133,9 +133,8 @@ internal class PromotionRepairPassFactory<ID : Any>(
                         }
                     }
                 true
-            } catch (exception: CancellationException) {
-                throw exception
             } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 if (!RefusedWriteDetector.isRowError(exception)) throw exception
                 if (ids.size == 1) {
                     taskPromoter.setAside(ids.single(), now, exception)

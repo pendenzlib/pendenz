@@ -125,6 +125,10 @@ public interface TaskListener<ID : Any> {
      * outcome. The handler has finished, or it never ran, because the change was found while a large payload was
      * read ([io.github.pendenzlib.store.ClaimedTask.isPayloadLeftOut]).
      *
+     * Also called when the outcome is in the row, but its commit looked like a failure to the worker: the
+     * connection broke before the answer, or a timeout of the connection provider threw after the commit. The
+     * row then holds the outcome of this run.
+     *
      * @param task the task as it was claimed.
      */
     public fun onOutcomeDropped(task: TaskContext<ID>) {}

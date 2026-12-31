@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.OutcomeNotRecordedException
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.RequestedResourceBlock
@@ -16,7 +17,6 @@ import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TimeLimitedTaskStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -106,9 +106,8 @@ internal class OutcomeWriter<ID : Any>(
         val now = clock.instant()
         return try {
             writeWithRetries(task) { tryWrite(task, context, endedRun, now) }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             writeRowWithoutFollowUps(task, context, endedRun, exception)
         }
     }
@@ -130,9 +129,8 @@ internal class OutcomeWriter<ID : Any>(
             createDeferralUntilBlockEnd(endedRun) ?: return writeInOneTransaction(task, context, endedRun, now)
         return try {
             writeInOneTransaction(task, context, endedRun, now)
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             if (!RefusedWriteDetector.isRowError(exception)) throw exception
             // Null when an operator changed the row meanwhile: nothing was deferred then
             val recordedOutcome = writeInOneTransaction(task, context, deferral, now) ?: return null
@@ -244,9 +242,8 @@ internal class OutcomeWriter<ID : Any>(
                     onWaited = { giveUpAt += it },
                     write,
                 )
-            } catch (exception: CancellationException) {
-                throw exception
             } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 val outOfTime = System.nanoTime() + pause * NANOS_PER_MILLI > giveUpAt
                 val refusedLongEnough = RefusedWriteDetector.isRefused(exception) && paused + pause > refusedRetry
                 if (outOfTime || refusedLongEnough) throw exception
@@ -310,9 +307,8 @@ internal class OutcomeWriter<ID : Any>(
     ): Boolean =
         try {
             taskStore.runInTransaction { taskStore.finish(it, task.id, task.version, outcome, now) }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             if (outcome.provenance.isEmpty() || !RefusedWriteDetector.isRefused(exception)) throw exception
             log.warn(
                 "worker {} could not record the attempt of task {} with its provenance, recording it without",
@@ -384,9 +380,8 @@ internal class OutcomeWriter<ID : Any>(
                     now,
                 )
             }
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
             log.warn("worker {} could not insert the next occurrence after task {}", workerId, task.id, exception)
             null
         }

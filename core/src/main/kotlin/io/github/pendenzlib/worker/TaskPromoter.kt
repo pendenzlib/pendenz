@@ -3,7 +3,6 @@ package io.github.pendenzlib.worker
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
-import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
@@ -69,8 +68,6 @@ internal class TaskPromoter<ID : Any>(
         val promotedRowCount =
             try {
                 taskStore.promote(transaction, ids, now)
-            } catch (exception: CancellationException) {
-                throw exception
             } catch (exception: Exception) {
                 failedBatchIds = ids
                 throw PromotionWriteException(exception)

@@ -10,6 +10,7 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -123,6 +124,25 @@ class LastErrorFormatterTest {
                 val pendenz =
                     pendenz {
                         lastErrorFormatter { _, _ -> error("redaction rules not loaded") }
+                        register(transferType) { _, _ -> throw leakyFailure }
+                    }
+                val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
+
+                pendenz.runPending()
+
+                // Assert
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(record.lastError).isEqualTo("java.lang.IllegalStateException")
+            }
+
+        @Test
+        fun `failed attempt - description throws a CancellationException - last_error holds only the class name`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    pendenz {
+                        lastErrorFormatter { _, _ -> throw CancellationException("the lookup of the rules timed out") }
                         register(transferType) { _, _ -> throw leakyFailure }
                     }
                 val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))

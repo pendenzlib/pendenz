@@ -18,6 +18,7 @@ import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
 import io.github.pendenzlib.testing.fastBackoff
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -513,6 +514,34 @@ class OutcomeWriteEndToEndTest {
                     assertThat(failed).hasSizeGreaterThanOrEqualTo(2)
                     assertThat(heard).containsAll(failed.map { it.id })
                 }
+            }
+
+        @Test
+        fun `outcome write - schedule times out in a lookup of its own - FAILED after one run, listener hears it`() =
+            runBlocking<Unit> {
+                // Arrange: once the handler has run, the schedule throws as a withTimeout in it does
+                val reminderType = TaskType.withJsonPayload<Reminder>("send-reminder", retryPolicy = NoRetryPolicy)
+                val schedule =
+                    Schedule { referenceTime ->
+                        if (runs.get() > 0) throw CancellationException("the lookup of the holidays timed out")
+                        referenceTime.plusMillis(1)
+                    }
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        listener(Recording())
+                        register(notifyCustomerType) { _, _ -> }
+                        register(reminderType) { _, _ -> runs.incrementAndGet() }
+                        schedule("reminder", reminderType, Reminder("Ada"), schedule)
+                    }
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                awaitEvents("failed OutcomeNotRecordedException other")
+                assertThat(count("status = 'FAILED' AND attempts = 1")).isOne()
+                assertThat(runs).hasValue(1)
             }
     }
 

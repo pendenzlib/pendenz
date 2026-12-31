@@ -1287,6 +1287,23 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **A `CancellationException` that is not the worker's own no longer costs
+  a task its lock or its outcome.** A connection provider with a
+  `withTimeout` throws one, for example. From the refresh of a lock it
+  ended the heartbeat without a log entry, so the lock expired and another
+  worker ran the task a second time; for a cancelled task, the resource
+  slot was given up while the handler was still running. From the write of
+  an outcome, the write was not repeated, nothing was logged, and the task
+  ran again after its lock had expired. Such an exception is now handled
+  like any other failure of the store.
+- **A `RetryPolicy` or a `LastErrorFormatter` that throws a
+  `CancellationException`** is treated like one that throws anything else
+  (ADR 0038): the policy gives up, and the class name of the error is
+  stored. Before, the task stayed `RUNNING`, and once its lock had expired
+  every poll failed, for the other task types as well.
+- `pendenz-micrometer`: `watchBacklog` goes on after a read that ended with
+  a `CancellationException` of the store. Before, the gauges kept their
+  last values for good.
 - **The in-memory store treats limits with names of equal length as
   PostgreSQL does.** When two rows of one length matched a resource, such
   as `smtp:a` and `smtp:%`, it applied the one that was set first. A limit

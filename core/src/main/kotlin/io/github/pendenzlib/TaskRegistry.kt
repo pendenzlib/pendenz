@@ -7,7 +7,6 @@ import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskInterceptorRunner
 import io.github.pendenzlib.schedule.RegisteredSchedule
 import io.github.pendenzlib.store.ClaimedTask
-import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
@@ -82,8 +81,6 @@ internal class TaskRegistry<ID : Any>(
             getRegistration(
                 task.type,
             ).taskType.retryPolicy.calculateNextAttemptTime(FailedAttempt(task.toContext(), failedAt, cause))
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Throwable) {
             log.error("retry policy of task type '{}' threw for task {}, giving up", task.type, task.id, exception)
             null
@@ -101,8 +98,6 @@ internal class TaskRegistry<ID : Any>(
     ): String =
         try {
             lastErrorFormatter.format(context, error)
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Throwable) {
             log.error("last error formatter threw for task {}, storing the class name only", context.id, exception)
             error.javaClass.name
