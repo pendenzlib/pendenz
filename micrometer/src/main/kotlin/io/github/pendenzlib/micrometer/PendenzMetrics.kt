@@ -12,11 +12,12 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag
 import io.micrometer.core.instrument.Tags
 import io.micrometer.core.instrument.Timer
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -277,10 +278,10 @@ public class PendenzMetrics<ID : Any>
         private suspend fun refreshBacklogAndLogFailure(pendenz: Pendenz<*>) {
             try {
                 refreshBacklog(pendenz)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                log.warn("reading the backlog or the schedules failed, the gauges keep their last values", e)
+            } catch (exception: Exception) {
+                // Ends the watch when it was cancelled; a CancellationException of the store alone does not
+                currentCoroutineContext().ensureActive()
+                log.warn("reading the backlog or the schedules failed, the gauges keep their last values", exception)
             }
         }
 

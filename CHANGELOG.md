@@ -1301,6 +1301,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   (ADR 0038): the policy gives up, and the class name of the error is
   stored. Before, the task stayed `RUNNING`, and once its lock had expired
   every poll failed, for the other task types as well.
+- `pendenz-micrometer`: `watchBacklog` goes on after a read that ended with
+  a `CancellationException` of the store. Before, the gauges kept their
+  last values for good.
 - **The in-memory store treats limits with names of equal length as
   PostgreSQL does.** When two rows of one length matched a resource, such
   as `smtp:a` and `smtp:%`, it applied the one that was set first. A limit
