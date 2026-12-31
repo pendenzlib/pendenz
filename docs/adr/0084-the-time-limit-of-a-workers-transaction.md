@@ -687,3 +687,18 @@ Note of 2026-12-28: the insert of the limits, rates and recurrences
 declared in code has the limit as well, since a failure of it no longer
 ends the worker. This changes decision 5
 ([ADR 0086](0086-the-start-of-a-worker.md)).
+
+## Amended on 2026-12-31: a timeout of the provider after the commit
+
+"A commit without an answer" also describes a provider that puts a
+`withTimeout` around its transaction. The timeout does not interrupt the
+blocking driver, so the transaction can commit and the
+`TimeoutCancellationException` follow. Since a `CancellationException`
+that is not the worker's own is handled like any other failure of the
+store, the worker writes the outcome again, finds the row with another
+version and calls `onOutcomeDropped`, although the outcome is in the row.
+Reproduced against PostgreSQL with a transaction that took longer than the
+timeout. Nothing is written twice and the handler does not run again.
+Before, the exception ended the run without a call of the listener.
+
+The KDoc of `ConnectionProvider` and of `onOutcomeDropped` names the case.

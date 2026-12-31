@@ -33,6 +33,13 @@ import javax.sql.DataSource
  * provider that opens transactions of its own finds the limit as
  * [TransactionTimeLimit] in the coroutine context; one that does not look
  * for it works without a limit.
+ *
+ * A limit of the provider's own belongs on the connection or its statements.
+ * A `withTimeout` around the whole transaction does not interrupt a blocking
+ * driver: it can throw after the commit, and the caller then takes a
+ * transaction that was committed for one that failed. A worker writes the
+ * outcome of a run again in that case, finds the row changed and reports
+ * [io.github.pendenzlib.listener.TaskListener.onOutcomeDropped].
  */
 public interface ConnectionProvider {
     /** Runs [block] with a connection inside a transaction and returns its result. */
