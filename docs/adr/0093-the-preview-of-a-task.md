@@ -1,7 +1,10 @@
 # The preview of a task
 
-- Status: proposed
+- Status: rejected
 - Date: 2026-12-31
+
+Rejected by the maintainer; nothing of it is implemented. The reasons are
+[at the end](#why-it-was-rejected-2026-12-31). The text between is the draft.
 
 ## Context
 
@@ -325,3 +328,21 @@ Each with the proposal this draft follows.
 6. **What the helpdesk example shows.** A view that builds the text for the
    operator and a field provider for the agent (proposed), a payload column,
    or no text at all.
+
+## Why it was rejected (2026-12-31)
+
+- An application that uses the preview would have more to write. One function
+  on the task type gives the text to the operator and to the agent today;
+  afterwards it takes a view or a column for the one and a field provider
+  for the other. An application that does not use it would save a nullable
+  column that stays empty.
+- The library would hardly get smaller. The preview goes, and a field
+  provider with its rules and the documentation of three replacements come.
+- The change breaks callers, stores and dialects, and an upgrade that
+  forgets the archive table loses payloads without an error, as measured.
+- The limits of the preview, a text that does not follow a payload changed
+  by SQL and none for a cycle from a query, can be met today: an application
+  that needs more creates the view described above beside it.
+
+The fields of the application for an agent do not depend on the removal.
+They can be proposed on their own when an application needs them.
