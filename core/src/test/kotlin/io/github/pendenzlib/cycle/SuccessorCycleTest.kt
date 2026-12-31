@@ -43,7 +43,7 @@ class SuccessorCycleTest {
     private val trendsType = TaskType.withJsonPayload<Repository>("compute-trends")
     private val reportType = TaskType.withJsonPayload<Repository>("publish-report")
     private val startScanType = TaskType.withJsonPayload<Repository>("start-scan", retryPolicy = NoRetryPolicy)
-    private val repositories = listOf(Repository("pendenz"), Repository("pruefstand"))
+    private val repositories = listOf(Repository("pendenz"), Repository("invoicing"))
     private val bySuccessor = "successor:scan-repositories"
 
     private val recording =
@@ -339,11 +339,11 @@ class SuccessorCycleTest {
                 // Assert
                 assertThat(ran).containsExactly(
                     "scan pendenz",
-                    "scan pruefstand",
+                    "scan invoicing",
                     "trends pendenz",
-                    "trends pruefstand",
+                    "trends invoicing",
                     "report pendenz",
-                    "report pruefstand",
+                    "report invoicing",
                 )
                 assertThat(pendenz.allCycles().map { it.status }).containsOnly(CycleStatus.FINISHED)
             }
@@ -427,7 +427,7 @@ class SuccessorCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(started)).isEqualTo(CycleStatus.FINISHED)
-                assertThat(ran).containsExactly("scan pendenz", "scan pruefstand")
+                assertThat(ran).containsExactly("scan pendenz", "scan invoicing")
                 assertThat(pendenz.cyclesOf(trendsType).map { it.status }).containsExactly(CycleStatus.CANCELLED)
             }
     }

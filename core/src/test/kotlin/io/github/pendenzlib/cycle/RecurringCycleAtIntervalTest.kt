@@ -33,7 +33,7 @@ class RecurringCycleAtIntervalTest {
     private val clock = MutableClock(Instant.parse("2026-12-19T10:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val scanRepositoriesType = TaskType.withJsonPayload<Repository>("scan-repositories")
-    private val repositories = listOf(Repository("pendenz"), Repository("radar"))
+    private val repositories = listOf(Repository("pendenz"), Repository("invoicing"))
     private val fourteenDays = Duration.ofDays(14)
     private val firstMonday = Instant.parse("2027-01-04T03:00:00Z")
     private val secondMonday = Instant.parse("2027-01-18T03:00:00Z")
